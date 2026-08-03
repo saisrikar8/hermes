@@ -2,7 +2,7 @@
 
 A gradient-boosted classifier that predicts UHF communication link degradation between Mars surface assets and Earth, using rover telemetry combined with real-time solar particle flux measurements.
 
-Research paper: *HERMES: An XGBoost Approach to Detecting Low-Quality Radio Transmissions on Martian Missions* — Tummala, Bhatia, Chun. See [`mars_parsing/`](mars_parsing) for the code.
+Research paper: *HERMES: An XGBoost Approach to Detecting Low-Quality Radio Transmissions on Martian Missions* — Tummala, Bhatia, Chun.
 
 ## What it does
 
@@ -21,29 +21,32 @@ Four classifiers are trained and compared on this merged dataset:
 
 The dominant predictive feature is the Doppler frequency shift itself, followed by specific ACE/SIS energy channels — consistent with the physical mechanism (ionospheric electron-density enhancements from particle flux directly perturb UHF propagation).
 
-## Repo layout
-
-Development explored three planetary targets before settling on Mars (the one the paper is about). Only `mars_parsing/` is the final pipeline; the lunar directions are kept for reference under `archive/`, not deleted:
-
-| Path | Status | Contents |
-|---|---|---|
-| `mars_parsing/` | **Final — this is HERMES** | The full data pipeline and model described in the paper |
-| `archive/ce4_parsing/`, `archive/ce5_parsing/` | Superseded | Earlier exploration using Chang'e 4/5 lunar radio data instead of Mars rover UHF — abandoned direction, not part of the published paper |
-| `archive/simulation.py` | Unrelated scratch | A standalone numerical simulation unrelated to HERMES |
-
-### `mars_parsing/` — the HERMES pipeline
+## Pipeline
 
 | Stage | Script | Purpose |
 |---|---|---|
-| 1. Geometry/kernels | `download_spice_kernels.py` | Downloads MER SPICE kernels (clock, ephemeris, frames) into `MER_minimal_kernels/` |
-| 2. Raw data | `download_mars_data.py` | Scrapes NASA PDS Geosciences Node for MER ODF/UHF archive files |
-| 3. Parsing | `parse_odf.py`, `parse_odf_uhf.py` | Extract structured records from raw ODF binary files → `odf_ramp_group14_combined.csv`, `uhfd_combined.csv` |
+| 1. Geometry/kernels | `download_spice_kernels.py` | Downloads MER SPICE kernels (clock, ephemeris, frames) into `kernels/`; `MER_minimal_kernels/` holds the minimal set actually needed at runtime |
+| 2. Raw data | `download_mars_data.py` | Scrapes the NASA PDS Geosciences Node for MER ODF/UHF archive files into `mars_data/{odf,uhf}/` |
+| 3. Parsing | `parse_odf.py`, `parse_odf_uhf.py` | Extract structured records from the raw ODF binary files → `mars_data/csv/`, `odf_ramp_group14_combined.csv`, `uhfd_combined.csv` |
 | 4. Geometry derivation | `derive_metrics.py` | SPICE-based rover/spacecraft geometry and light-time calculations → `odf_with_latlon.csv` |
-| 5. Link analysis | `get_link_margin.py` | Computes transmission link margin and estimated rover position from ODF data |
-| 6. Merge | `merge_uhf.py`, `merge_sis.py` | Time-aligns UHF communication records with ACE/SIS particle flux → `merged_sis_uhf_all.csv` |
+| 5. Link analysis | `get_link_margin.py` | Computes transmission link margin and estimated rover position from ODF data → `mars_data/csv/mars_link_margin_location.csv` |
+| 6. Merge | `merge_uhf.py`, `merge_sis.py` | Time-aligns UHF communication records with ACE/SIS particle flux (`sis_data/`) → `merged_sis_uhf_all.csv` |
 | 7. Train + evaluate | `train_model.py` | **The paper's model.** Trains Random Forest, Logistic Regression, XGBoost (HERMES), and a TensorFlow NN on `merged_sis_uhf_all.csv`; produces every figure in the paper (confusion matrices, ROC/PR curves, feature importance, correlation heatmap, learning curves) |
 
-`mars_parsing/archive/` holds two superseded drafts kept for reference: an early `evaluate_model.py` that expects a placeholder `uhf_data.csv` and was never finished (superseded by the complete `train_model.py`), and an earlier version of `derive_metrics.py` called `save_metrics.py` (has a swapped Spirit/Opportunity NAIF ID mapping — `derive_metrics.py` is the corrected version).
+## Repo layout
+
+| Path | Contents |
+|---|---|
+| `download_spice_kernels.py`, `download_mars_data.py`, `parse_odf.py`, `parse_odf_uhf.py`, `derive_metrics.py`, `get_link_margin.py`, `merge_uhf.py`, `merge_sis.py`, `train_model.py` | The pipeline, in run order (see above) |
+| `kernels/`, `MER_minimal_kernels/` | Downloaded MER SPICE kernels (clock/ephemeris/frame data used for rover geometry) |
+| `mars_data/odf/`, `mars_data/uhf/` | Raw MER ODF and UHF archive files downloaded from the PDS |
+| `mars_data/csv/` | Parsed intermediate CSVs |
+| `sis_data/` | ACE/SIS particle flux data |
+| `merged_sis_uhf_all.csv`, `odf_ramp_group14_combined.csv`, `odf_with_latlon.csv`, `uhfd_combined.csv` | Generated datasets at each pipeline stage; `merged_sis_uhf_all.csv` is the final training set for `train_model.py` |
+| `plot_*.png`, `correlation_heatmap.png`, `rf_oob_error_curve.png`, `roc_comparison.png` | Result figures generated by `train_model.py`, matching the paper's figures |
+| `archive/` | Superseded drafts kept for reference: an early `evaluate_model.py` that expects a placeholder `uhf_data.csv` and was never finished (superseded by the complete `train_model.py`), and an earlier version of `derive_metrics.py` called `save_metrics.py` (had a swapped Spirit/Opportunity NAIF ID mapping — `derive_metrics.py` is the corrected version) |
+
+Earlier exploration used Chang'e 4/5 lunar radio data instead of Mars rover UHF before the project settled on Mars — that direction has been removed rather than kept, since it wasn't part of the published paper.
 
 ## Setup
 
@@ -54,7 +57,6 @@ pip install pandas numpy scikit-learn xgboost tensorflow matplotlib seaborn spic
 ## Running the pipeline
 
 ```bash
-cd mars_parsing
 python download_spice_kernels.py
 python download_mars_data.py
 python parse_odf.py
