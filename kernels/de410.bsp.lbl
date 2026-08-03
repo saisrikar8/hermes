@@ -1,0 +1,45 @@
+SPACECRAFT_NAME          = MARS_EXPLORATION_ROVER_2
+DATA_SET_ID              = SPICE_SPK_FILE
+KERNEL_TYPE_ID           = SPK
+PRODUCT_ID               = de410.xsp
+PRODUCT_CREATION_TIME    = 2003-156T20:35:13
+PRODUCER_ID              = NAV
+START_TIME               = 1900-02-06T00:00:00.000
+STOP_TIME                = 2019-12-15T00:00:00.000
+MISSION_NAME             = MARS_EXPLORATION_ROVER
+ 
+; de410.bsp LOG FILE
+;
+; Created 2003-06-05/20:24:06.00.
+;
+; BEGIN NIOSPK COMMANDS
+ 
+SPK_FILE            = de410.bsp
+  SOURCE_NIO_FILE   = de410.nio
+    BEGIN_TIME      = CAL-ET 1900 FEB 06 00:00:00.000
+    END_TIME        = CAL-ET 2019 DEC 15 00:00:00.000
+ 
+; END NIOSPK COMMANDS
+ 
+Brief.  Version: 2.2.0        (SPICE Toolkit N0055)
+ 
+ 
+Summary for: de410.bsp
+ 
+Bodies                Start of Interval (ET)          End of Interval (ET)
+-------               -----------------------------   -----------------------------
+1 MERCURY BARYCENTER  1900 FEB 06 00:00:00.000        2019 DEC 15 00:00:00.000
+2 VENUS BARYCENTER                Same coverage as previous object
+3 EARTH BARYCENTER                Same coverage as previous object
+4 MARS BARYCENTER                 Same coverage as previous object
+5 JUPITER BARYCENTER              Same coverage as previous object
+6 SATURN BARYCENTER               Same coverage as previous object
+7 URANUS BARYCENTER               Same coverage as previous object
+8 NEPTUNE BARYCENTER              Same coverage as previous object
+9 PLUTO BARYCENTER                Same coverage as previous object
+10 SUN                            Same coverage as previous object
+199 MERCURY                       Same coverage as previous object
+299 VENUS                         Same coverage as previous object
+301 MOON                          Same coverage as previous object
+399 EARTH                         Same coverage as previous object
+499 MARS                          Same coverage as previous object
