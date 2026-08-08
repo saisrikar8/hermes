@@ -1,0 +1,8 @@
+# The *.tf files here are NASA SPICE frame/transformation kernels (Mars Exploration
+# Rover), not Terraform/HCL. Exclude them and other SPICE data assets so GitHub's
+# language stats reflect the actual Python code.
+*.tf linguist-vendored
+*.bsp linguist-vendored
+*.tsc linguist-vendored
+*.lbl linguist-vendored
+*.dat linguist-vendored
