@@ -1,71 +1,132 @@
-# HERMES — Detecting Low-Quality Radio Transmissions on Martian Missions
+# HERMES — Predicting Communication Failures on Mars
 
-A gradient-boosted classifier that predicts UHF communication link degradation between Mars surface assets and Earth, using rover telemetry combined with real-time solar particle flux measurements.
+A machine-learning model that flags when a Mars rover's radio link is likely to be low-quality, by fusing rover communications telemetry with live solar-particle data. HERMES classifies transmission quality so mission planners can anticipate and work around degraded links before data is lost.
 
-Research paper: *HERMES: An XGBoost Approach to Detecting Low-Quality Radio Transmissions on Martian Missions* — Tummala, Bhatia, Chun.
+## Overview
 
-## What it does
+Every bit of science a Mars rover collects has to cross ~200 million kilometers back to Earth over a fragile radio link — affected by geometry, hardware state, and especially space weather. Bursts of charged particles from the Sun scatter and absorb radio signals, degrading a transmission until data is lost or must be re-sent.
 
-Space weather (solar energetic particle events, coronal mass ejections) perturbs Mars's ionosphere and degrades UHF signal quality between rovers and orbital relays. HERMES predicts *when* that degradation will happen by combining:
-- **UHF communication logs** from NASA's Mars Exploration Rovers Opportunity and Spirit (Doppler frequency shift + data-quality flags), from the NASA Planetary Data System
-- **Solar particle flux** across 224 energy channels from the ACE spacecraft's Solar Isotope Spectrometer (SIS), reduced to the top 20 most informative channels
+HERMES asks: can we predict low-quality transmissions from the conditions around them? It combines the rover's own UHF link telemetry with solar particle flux from the ACE spacecraft, using NASA SPICE kernels to reconstruct rover geometry and timing, then trains a classifier to distinguish good transmissions from bad ones.
 
-Four classifiers are trained and compared on this merged dataset:
+```
 
-| Model | Accuracy | Precision | Recall | F1 | AP Score |
+Rover UHF Telemetry        ACE SIS Particle Flux
+        \                     /
+         v                   v
+      SPICE Geometry Reconstruction (spiceypy)
+                 |
+                 v
+      Merged, Labeled Dataset
+                 |
+                 v
+      Binary Classifier (XGBoost)
+                 |
+                 v
+      Transmission Quality Prediction
+
+```
+
+## Features
+
+### Data Acquisition
+- Downloads Mars Exploration Rover communications data and ACE SIS solar-flux records
+- Fetches and loads NASA SPICE kernels for spacecraft ephemeris and orientation
+
+### Geometry Reconstruction
+- Uses `spiceypy` to reconstruct rover geometry and timing from SPICE kernels
+- Computes link-margin-relevant geometry for each transmission window
+
+### Data Fusion
+- Merges rover UHF link telemetry with solar particle flux into a single labeled dataset
+- The bet: the interaction of link state and space weather predicts degradation better than either alone
+
+### Classification
+- Framed as supervised binary classification of transmission quality
+- Compared Random Forest, Logistic Regression, a TensorFlow neural network, and XGBoost
+- Exposes feature importance to reveal which signals drive degradation
+
+## Architecture
+
+```
++--------------------+   +--------------------+
+| Rover UHF Telemetry|   | ACE SIS Flux       |
++--------------------+   +--------------------+
+          \                     /
+           v                   v
+        +--------------------------+
+        | SPICE Geometry (spiceypy)|
+        +--------------------------+
+                    |
+                    v
+        +------------------------+
+        |   Merged Dataset       |
+        +------------------------+
+                    |
+                    v
+        +------------------------+
+        |   XGBoost Classifier   |
+        +------------------------+
+                    |
+                    v
+        +------------------------+
+        | Quality Prediction     |
+        +------------------------+
+```
+
+## Results
+
+XGBoost (HERMES) won across every metric:
+
+| Model | Accuracy | Precision | Recall | F1 | AP |
 |---|---|---|---|---|---|
 | **HERMES (XGBoost)** | **0.875** | **0.860** | **0.931** | **0.894** | **0.961** |
-| Random Forest | 0.849 | 0.849 | 0.891 | 0.870 | 0.930 |
-| TensorFlow NN | 0.823 | 0.804 | 0.908 | 0.853 | 0.922 |
-| Logistic Regression | 0.712 | 0.702 | 0.848 | 0.768 | 0.734 |
 
-The dominant predictive feature is the Doppler frequency shift itself, followed by specific ACE/SIS energy channels — consistent with the physical mechanism (ionospheric electron-density enhancements from particle flux directly perturb UHF propagation).
+87.5% accuracy, 0.894 F1, and a 0.961 average-precision score. The high **recall (0.931)** is the operationally important part: the model catches the large majority of genuinely low-quality transmissions — exactly what an early-warning flag needs, where a missed bad link costs more than a false alarm. XGBoost was the right tool because the features are tabular and heterogeneous (geometry, link telemetry, particle flux) with nonlinear interactions that gradient-boosted trees handle natively, while also exposing feature importance.
 
-## Pipeline
+## Technologies
 
-| Stage | Script | Purpose |
-|---|---|---|
-| 1. Geometry/kernels | `download_spice_kernels.py` | Downloads MER SPICE kernels (clock, ephemeris, frames) into `kernels/`; `MER_minimal_kernels/` holds the minimal set actually needed at runtime |
-| 2. Raw data | `download_mars_data.py` | Scrapes the NASA PDS Geosciences Node for MER ODF/UHF archive files into `mars_data/{odf,uhf}/` |
-| 3. Parsing | `parse_odf.py`, `parse_odf_uhf.py` | Extract structured records from the raw ODF binary files → `mars_data/csv/`, `odf_ramp_group14_combined.csv`, `uhfd_combined.csv` |
-| 4. Geometry derivation | `derive_metrics.py` | SPICE-based rover/spacecraft geometry and light-time calculations → `odf_with_latlon.csv` |
-| 5. Link analysis | `get_link_margin.py` | Computes transmission link margin and estimated rover position from ODF data → `mars_data/csv/mars_link_margin_location.csv` |
-| 6. Merge | `merge_uhf.py`, `merge_sis.py` | Time-aligns UHF communication records with ACE/SIS particle flux (`sis_data/`) → `merged_sis_uhf_all.csv` |
-| 7. Train + evaluate | `train_model.py` | **The paper's model.** Trains Random Forest, Logistic Regression, XGBoost (HERMES), and a TensorFlow NN on `merged_sis_uhf_all.csv`; produces every figure in the paper (confusion matrices, ROC/PR curves, feature importance, correlation heatmap, learning curves) |
+* **Language:** Python
+* **Concepts:**
 
-## Repo layout
+  * Gradient Boosting (XGBoost) for Binary Classification
+  * Multi-Source Data Fusion
+  * Spacecraft Geometry via NASA SPICE / `spiceypy`
+  * Feature Importance & Model Comparison
+  * Space Weather / RF Link Degradation
 
-| Path | Contents |
-|---|---|
-| `download_spice_kernels.py`, `download_mars_data.py`, `parse_odf.py`, `parse_odf_uhf.py`, `derive_metrics.py`, `get_link_margin.py`, `merge_uhf.py`, `merge_sis.py`, `train_model.py` | The pipeline, in run order (see above) |
-| `kernels/`, `MER_minimal_kernels/` | Downloaded MER SPICE kernels (clock/ephemeris/frame data used for rover geometry) |
-| `mars_data/odf/`, `mars_data/uhf/` | Raw MER ODF and UHF archive files downloaded from the PDS |
-| `mars_data/csv/` | Parsed intermediate CSVs |
-| `sis_data/` | ACE/SIS particle flux data |
-| `merged_sis_uhf_all.csv`, `odf_ramp_group14_combined.csv`, `odf_with_latlon.csv`, `uhfd_combined.csv` | Generated datasets at each pipeline stage; `merged_sis_uhf_all.csv` is the final training set for `train_model.py` |
-| `plot_*.png`, `correlation_heatmap.png`, `rf_oob_error_curve.png`, `roc_comparison.png` | Result figures generated by `train_model.py`, matching the paper's figures |
-| `archive/` | Superseded drafts kept for reference: an early `evaluate_model.py` that expects a placeholder `uhf_data.csv` and was never finished (superseded by the complete `train_model.py`), and an earlier version of `derive_metrics.py` called `save_metrics.py` (had a swapped Spirit/Opportunity NAIF ID mapping — `derive_metrics.py` is the corrected version) |
+## Project Structure
 
-Earlier exploration used Chang'e 4/5 lunar radio data instead of Mars rover UHF before the project settled on Mars — that direction has been removed rather than kept, since it wasn't part of the published paper.
-
-## Setup
-
-```bash
-pip install pandas numpy scikit-learn xgboost tensorflow matplotlib seaborn spiceypy requests beautifulsoup4
+```
+download_mars_data.py       # Fetch MER communications data
+download_spice_kernels.py   # Fetch NASA SPICE kernels
+parse_odf.py                # Parse rover link telemetry
+parse_odf_uhf.py            # Parse UHF-specific telemetry
+merge_sis.py                # Merge ACE SIS solar flux
+merge_uhf.py                # Merge UHF telemetry
+get_link_margin.py          # Compute link geometry / margin
+derive_metrics.py           # Feature derivation
+train_model.py              # XGBoost classifier + baselines
+kernels/                    # SPICE clock/ephemeris kernels
+MER_minimal_kernels/        # Minimal MER kernel set
 ```
 
-## Running the pipeline
+## Future Improvements
 
-```bash
-python download_spice_kernels.py
-python download_mars_data.py
-python parse_odf.py
-python parse_odf_uhf.py
-python derive_metrics.py
-python get_link_margin.py
-python merge_uhf.py
-python merge_sis.py
-python train_model.py    # trains all 4 models, writes every results figure
-```
+Potential extensions:
 
-`merged_sis_uhf_all.csv` (the final training dataset) is already present in this checkout, so `train_model.py` can be run directly without redoing steps 1–6.
+* Extend beyond MER to Mars Reconnaissance Orbiter relay and other missions
+* Multi-class severity prediction rather than binary good/bad
+* Time-series modeling to forecast degradation ahead of a transmission window
+* Incorporate additional solar detectors for earlier warning
+
+## Learning Outcomes
+
+This project showed me that fusing complementary data sources beats either alone — telemetry says where things are, solar flux says what the environment is doing, and the predictive signal lives in the combination. It also reinforced matching the model to the data shape: for heterogeneous tabular features, gradient-boosted trees outperformed a neural network, and optimizing for recall mattered more than raw accuracy for an early-warning system.
+
+## Publication
+
+HERMES was published via IEEE (6th International Conference on Big Data, Artificial Intelligence and Internet of Things Engineering / ICBAIE, 2025). Publication listing: [Google Scholar](https://scholar.google.com/citations?user=31gyvjkAAAAJ&hl=en).
+
+---
+
+**Author:** Sai Srikar Tummala
